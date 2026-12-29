@@ -31,7 +31,7 @@ Three flagship signature analyses, plus the guarded reads and writes around them
 
 - **CLI** (`postgres-aiops ...`): `init`, `overview`, `server`, `activity`, `query`, `index`, `table`, `repl`, `analyze`, `remediate`, `secret`, `doctor`, `mcp`.
 - **MCP server** (`postgres-aiops mcp` or `postgres-aiops-mcp`): **35 tools** (25 read, 10 write), every one wrapped with the bundled `@governed_tool` harness.
-- **Encrypted credentials**: the role password lives in an encrypted store `~/.postgres-aiops/secrets.enc` (Fernet + scrypt) — **never plaintext on disk**. Unlock with a master password from `POSTGRES_AIOPS_MASTER_PASSWORD` (MCP/CI) or an interactive prompt (CLI).
+- **Encrypted credentials**: the role password lives in an encrypted store `~/.postgres-aiops/secrets.enc` (Fernet + scrypt). Unlock with a master password from `POSTGRES_AIOPS_MASTER_PASSWORD` (MCP/CI) or an interactive prompt (CLI).
 - **Reversibility**: mutating writes fetch the **real before-state first** and record a faithful inverse — `create_index`↔`drop_index`; `drop_index` captures `pg_get_indexdef` so undo recreates it exactly; `update_setting` captures the prior value so undo sets it back. Irreversible ops (`terminate_backend`, `cancel_query`, `run_vacuum`, `run_analyze`, `reindex`, `reset_query_stats`) record prior stats for audit but declare no undo.
 - **Safety**: every state-changing CLI op supports `--dry-run` and requires double confirmation; every write MCP tool takes a `dry_run` preview. All identifiers that cannot be parameterised (table/index/GUC names) are validated and quoted; all values are bound query parameters.
 
@@ -67,10 +67,12 @@ and the writes fail at the server — the place that actually owns the
 permission.
 
 So there is no read-only switch, no policy file, no approval gate to configure.
-The one thing the tool guarantees is that nothing is silent: **every call, over
-MCP and over the CLI alike, lands an audit row** in `~/.postgres-aiops/audit.db`,
-and destructive writes still capture their before-state and record an inverse
-where one exists.
+MCP tools and platform CLI commands use the bundled audit path at `~/.postgres-aiops/audit.db`.
+Real platform writes require a durable pending audit intent before execution;
+an unavailable audit store prevents those writes. An unfinished final update
+remains pending for explicit reconciliation. Read-audit persistence failures
+are reported by audit health and diagnostics. Supported reversible writes
+record an inverse only when the actual prior state is available.
 
 > Each tool declares a `risk_level`, carried into the audit row as a descriptive
 > tier (none/confirm/review) — so a reviewer can see at a glance that a row was
@@ -172,3 +174,24 @@ governed write path (audit + undo, with `drop_index` capturing
 `pg_get_indexdef` first) were exercised against a live PostgreSQL 16.14 instance running in
 Docker. [`docs/VERIFICATION.md`](docs/VERIFICATION.md) records exactly what was
 and was not covered. `postgres-aiops doctor` is the fastest live check.
+
+## Sensitive credential input
+
+`postgres-aiops secret set <target>` keeps the existing hidden terminal prompt.
+For automation, provide the credential through redirected standard input:
+
+```bash
+postgres-aiops secret set primary --stdin < /protected/path/credential.txt
+```
+
+Inject `POSTGRES_AIOPS_MASTER_PASSWORD` through your existing runtime secret mechanism when
+running noninteractively; stdin carries the target credential, not the master
+password. Input is bounded to 65,536 characters and removes exactly one final
+LF or CRLF, preserving all other whitespace. Protect and manage any source
+file separately. Python text-stream decoding can normalize source line endings.
+`--value` remains compatible but warns on stderr because a
+command-line value can appear in shell history or process listings.
+
+The store encrypts `secrets.enc`; this does not erase legacy `.env`/`.env.migrated`,
+client-configuration files, backups, or other plaintext copies. Review and
+remove those copies under your own retention procedure after verification.
