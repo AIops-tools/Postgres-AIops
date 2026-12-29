@@ -184,7 +184,7 @@ def run_analyze(table: str, dry_run: bool = False, target: Optional[str] = None)
 
 
 @mcp.tool()
-@governed_tool(risk_level="medium", undo=_create_index_undo)
+@governed_tool(risk_level="medium", undo=_create_index_undo, sensitive_params=["definition"])
 @tool_errors("dict")
 def create_index(
     table: Optional[str] = None,
@@ -293,7 +293,7 @@ def reindex(
 
 
 @mcp.tool()
-@governed_tool(risk_level="medium", undo=_update_setting_undo)
+@governed_tool(risk_level="medium", undo=_update_setting_undo, sensitive_params=["value"])
 @tool_errors("dict")
 def update_setting(
     name: str,

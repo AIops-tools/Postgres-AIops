@@ -46,7 +46,7 @@ def query_top(
 
 @query_app.command("explain")
 @cli_errors
-@audited
+@audited(sensitive_params=["sql"])
 def query_explain(
     sql: Annotated[str, typer.Argument(help="A single SQL statement to EXPLAIN")],
     analyze: Annotated[

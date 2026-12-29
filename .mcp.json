@@ -5,7 +5,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "postgres-aiops==0.13.2",
+        "postgres-aiops==0.13.3",
         "postgres-aiops-mcp"
       ]
     }
